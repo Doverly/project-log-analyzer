@@ -1,54 +1,32 @@
-<!-- Josias A | 2026 -->
-<!-- README.md -->
+# Security Log Analyzer (study project)
 
-# Security Log Analyzer
+A small Python tool that reads authentication and firewall logs and flags four common attack patterns: brute force logins, port scans, failed sudo attempts and activity outside business hours.
 
-A Python-based security log analysis tool that detects common attack patterns in authentication and firewall logs. Built for Security Operations Center (SOC) environments where analysts need to quickly identify brute force attempts, port scans, privilege escalation, and suspicious off-hours activity.
+**I didn't write this code.** It came from my mentor, Carter ([CarterPerez-dev](https://github.com/CarterPerez-dev) on GitHub), who gave it to me to study during a cybersecurity mentorship in 2026. I keep it here because working through it is part of how I'm learning detection logic. If I add something of my own, I'll list it on this page.
 
-In a real SOC, analysts spend the majority of their time reviewing logs from SIEMs like Splunk or Elastic. This tool demonstrates the core detection logic that powers those alerts — pattern matching, threshold-based detection, and severity classification — in a straightforward, readable Python script.
+## What it detects
 
-## Attack Types Detected
+| Detection | MITRE ATT&CK | Severity | How it decides |
+|-----------|--------------|----------|----------------|
+| Brute force | T1110 | High | 5 or more failed logins from one IP address |
+| Port scan | T1046 | Medium | One IP address reaches 10 or more different ports |
+| Privilege escalation | T1548 | High | Any failed or refused sudo command, counted per user |
+| Off-hours activity | none | Low | 2 or more events from one source before 06:00 or from 22:00 on |
 
-| Detection | MITRE ATT&CK ID | Severity | Method |
-|-----------|-----------------|----------|--------|
-| Brute Force | T1110 | HIGH | Count failed login attempts per source IP; flag IPs exceeding threshold |
-| Port Scan | T1046 | MEDIUM | Track unique destination ports per source IP; flag IPs scanning many ports |
-| Privilege Escalation | T1548 | HIGH | Flag sudo failures and unauthorized command attempts |
-| Off-Hours Activity | N/A | LOW | Flag authentication events outside business hours (06:00-22:00) |
+## Run it
 
-### Brute Force (T1110)
-
-Brute force attacks use automated tools to try thousands of username/password combinations against services like SSH or RDP. This is one of the most common attack vectors SOC analysts encounter. The tool counts failed login attempts per source IP and flags any IP exceeding the configured threshold (default: 5 failures).
-
-### Port Scan (T1046)
-
-Port scanning is typically the first step in an attack — the attacker probes a target to discover which services are running and which ports are open. The tool tracks unique destination ports per source IP and flags any IP that connects to more ports than the threshold (default: 10 unique ports).
-
-### Privilege Escalation (T1548)
-
-When an attacker gains access to a low-privilege account, they often attempt to escalate to root/admin. The tool detects sudo failures — users trying to run commands as root without authorization. This could indicate a compromised account or an insider threat.
-
-### Off-Hours Activity
-
-Legitimate users rarely authenticate at 3 AM. Activity outside business hours (configurable, default 06:00-22:00) often indicates an attacker operating from a different timezone or automated malware running when nobody is watching.
-
-## How to Run
+It needs Python 3 and nothing else.
 
 ```bash
-python analyzer.py samples/auth.log
-python analyzer.py samples/firewall.log
+python3 analyzer.py samples/auth.log
+python3 analyzer.py samples/firewall.log
 ```
 
-No dependencies required — uses only Python standard library.
-
-## Sample Output
-
-### Authentication Log Analysis
+The first command prints this:
 
 ```
 ============================================================
   SECURITY LOG ANALYSIS REPORT
-============================================================
   Log type:        Authentication Log
   Events analyzed: 50
   Findings:        4
@@ -76,47 +54,22 @@ No dependencies required — uses only Python standard library.
     Detail:  6 events outside business hours (6:00-22:00)
 ```
 
-### Firewall Log Analysis
+The logs in `samples/` are made up.
 
-```
-============================================================
-  SECURITY LOG ANALYSIS REPORT
-============================================================
-  Log type:        Firewall Log
-  Events analyzed: 44
-  Findings:        2
-============================================================
+## How it works
 
-  [MEDIUM]
-------------------------------------------------------------
-  Port Scan (MITRE T1046)
-    Source:  10.0.0.50
-    Detail:  Connected to 17 unique ports
+1. A parser reads each log line and pulls out the time, user, IP address or port, and action.
+2. Four separate functions each look for one pattern in that list of events.
+3. The report groups the findings by severity.
 
+The limits are set at the top of `analyzer.py`, so they can be tuned without touching the detection code.
 
-  [LOW]
-------------------------------------------------------------
-  Off-Hours Activity
-    Source:  198.51.100.77
-    Detail:  4 events outside business hours (6:00-22:00)
-```
+## Where it falls short
 
-## Configuration
+- **It ranks the worst event in the sample log as Low.** Between 02:15 and 04:00, 198.51.100.77 logs in successfully as three different users. The tool only reports it as off-hours activity.
+- **It has no time window.** Five failed logins in a minute and five in a day count the same.
+- **It never links failures to a success.** A brute force that ends in a working login looks the same as one that fails.
 
-Detection thresholds are configured at the top of `analyzer.py`:
+## Credit and license
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `BRUTE_FORCE_THRESHOLD` | 5 | Failed logins from same IP to trigger alert |
-| `PORT_SCAN_THRESHOLD` | 10 | Unique ports from same IP to trigger alert |
-| `BUSINESS_HOURS_START` | 6 | Start of business hours (24h format) |
-| `BUSINESS_HOURS_END` | 22 | End of business hours (24h format) |
-
-A SOC team would tune these thresholds based on their environment. Lower thresholds catch more attacks but generate more false positives. Higher thresholds reduce noise but risk missing real threats.
-
-## What I Learned
-
-<!-- Write 3-5 sentences about what you learned from studying and
-working with this project. What concepts were new to you?
-How would you explain this tool in a job interview? -->
-# log-analyzer-1
+Shared with me by Carter (CarterPerez-dev). `analyzer.py` names Josias A as its author, and I've left that line as it was. See `LICENSE` for the terms.
